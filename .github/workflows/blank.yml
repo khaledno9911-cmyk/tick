@@ -1,0 +1,55 @@
+name: Build LeviMC Mod from Zip
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip project and move files
+        run: |
+          unzip -o Java-tick-command-1.0.6.zip
+          cp -r Java-tick-command-1.0.6/* .
+          rm -rf Java-tick-command-1.0.6
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+
+      - name: Install xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+
+      - name: Configure and Build .so
+        run: |
+          xmake f -p android -a arm64-v8a -m release --ndk=${{ env.ANDROID_NDK_HOME }} -y
+          xmake -v
+
+      - name: Package Mod (.levimc / .mcmod)
+        run: |
+          if [ -f "scripts/package_mcmod.py" ]; then
+            python3 scripts/package_mcmod.py
+          else
+            mkdir -p mod_package
+            find build -name "*.so" -exec cp {} mod_package/ \;
+            cp manifest.json mod_package/
+            cp -r resources/* mod_package/ 2>/dev/null || true
+            cd mod_package
+            zip -r ../Java-tick-command.levimc *
+          fi
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeviMC-Mod-Ready
+          path: |
+            **/*.so
+            **/*.levimc
+            **/*.mcmod
